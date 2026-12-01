@@ -51,7 +51,8 @@ class CodeEditor(TextArea):
     """Textual editor with Pygments highlighting for Pug and SCSS files."""
 
     BINDINGS = [
-        Binding("shift+tab", "unindent", "Unindent", show=False, priority=True)
+        Binding("shift+tab", "unindent", "Unindent", show=False, priority=True),
+        Binding("f4", "app.replace_text", "Replace", show=False, priority=True),
     ]
 
     def __init__(self, **kwargs: object) -> None:

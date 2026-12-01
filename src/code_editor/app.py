@@ -15,7 +15,7 @@ from textual.containers import Horizontal, Vertical
 from textual import events, work
 from textual.screen import ModalScreen, Screen
 from textual.widget import Widget
-from textual.widgets import Button, DirectoryTree, Label, OptionList, TextArea
+from textual.widgets import Button, DirectoryTree, Input, Label, OptionList, TextArea
 from textual.widgets.option_list import Option
 
 from .widgets.code_editor import CodeEditor
@@ -360,6 +360,191 @@ class LayoutChooserScreen(ModalScreen[LayoutMode | None]):
         self.dismiss(None)
 
 
+class FindScreen(ModalScreen[tuple[str, bool] | None]):
+    """Prompt for text and search forward or backward."""
+
+    BINDINGS = [Binding("escape", "cancel", "Cancel", show=False)]
+
+    CSS = """
+    FindScreen {
+        align: center middle;
+        background: $background 60%;
+    }
+
+    #find-dialog {
+        width: 60;
+        max-width: 90%;
+        height: auto;
+        border: round $primary;
+        background: $surface;
+        padding: 1 2;
+    }
+
+    #find-input {
+        width: 100%;
+    }
+
+    #find-buttons {
+        width: 100%;
+        height: auto;
+        margin-top: 1;
+        align-horizontal: center;
+    }
+
+    #find-buttons Button {
+        margin-left: 1;
+    }
+    """
+
+    def __init__(self, query: str = "") -> None:
+        super().__init__()
+        self.initial_query = query
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="find-dialog"):
+            yield Input(value=self.initial_query, placeholder="Find", id="find-input")
+            with Horizontal(id="find-buttons"):
+                yield Button("Previous", id="previous")
+                yield Button("Next", variant="primary", id="next")
+
+    def on_mount(self) -> None:
+        self.query_one("#find-input", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self.dismiss((event.value, False))
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id in {"previous", "next"}:
+            query = self.query_one("#find-input", Input).value
+            self.dismiss((query, event.button.id == "previous"))
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class ReplaceScreen(ModalScreen[tuple[str, str, bool] | None]):
+    """Prompt for text to find and replace."""
+
+    BINDINGS = [Binding("escape", "cancel", "Cancel", show=False)]
+
+    CSS = """
+    ReplaceScreen {
+        align: center middle;
+        background: $background 60%;
+    }
+
+    #replace-dialog {
+        width: 60;
+        max-width: 90%;
+        height: auto;
+        border: round $primary;
+        background: $surface;
+        padding: 1 2;
+    }
+
+    #replace-inputs {
+        height: auto;
+    }
+
+    #replace-inputs Input {
+        width: 100%;
+        margin-bottom: 1;
+    }
+
+    #replace-buttons {
+        width: 100%;
+        height: auto;
+        align-horizontal: center;
+    }
+
+    #replace-buttons Button {
+        margin-left: 1;
+    }
+    """
+
+    def __init__(self, query: str = "") -> None:
+        super().__init__()
+        self.initial_query = query
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="replace-dialog"):
+            with Vertical(id="replace-inputs"):
+                yield Input(
+                    value=self.initial_query,
+                    placeholder="Find",
+                    id="find-input",
+                )
+                yield Input(placeholder="Replace with", id="replacement-input")
+            with Horizontal(id="replace-buttons"):
+                yield Button("Replace", id="replace-one")
+                yield Button("Replace All", variant="primary", id="replace-all")
+
+    def on_mount(self) -> None:
+        self.query_one("#find-input", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self.dismiss(
+            (
+                self.query_one("#find-input", Input).value,
+                self.query_one("#replacement-input", Input).value,
+                False,
+            )
+        )
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id in {"replace-one", "replace-all"}:
+            self.dismiss(
+                (
+                    self.query_one("#find-input", Input).value,
+                    self.query_one("#replacement-input", Input).value,
+                    event.button.id == "replace-all",
+                )
+            )
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class GoToLineScreen(ModalScreen[str | None]):
+    """Prompt for a line number in the editor."""
+
+    BINDINGS = [Binding("escape", "cancel", "Cancel", show=False)]
+
+    CSS = """
+    GoToLineScreen {
+        align: center middle;
+        background: $background 60%;
+    }
+
+    #go-to-line-dialog {
+        width: 40;
+        max-width: 90%;
+        height: auto;
+        border: round $primary;
+        background: $surface;
+        padding: 1 2;
+    }
+
+    #line-number-input {
+        width: 100%;
+    }
+    """
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="go-to-line-dialog"):
+            yield Label("Go to line")
+            yield Input(placeholder="Line number", id="line-number-input")
+
+    def on_mount(self) -> None:
+        self.query_one("#line-number-input", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self.dismiss(event.value)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
 class TerminalCodeEditorApp(App[None]):
     """Main application class for the terminal code editor."""
 
@@ -367,10 +552,12 @@ class TerminalCodeEditorApp(App[None]):
 
     BINDINGS = [
         Binding("ctrl+b", "toggle_sidebar", "Toggle Sidebar"),
-        Binding("f6", "cycle_panes", "Cycle Pane Focus", priority=True),
+        Binding("f8", "cycle_panes", "Cycle Pane Focus"),
         Binding("ctrl+t", "focus_terminal", "Focus Terminal"),
         Binding("ctrl+e", "focus_editor", "Focus Editor"),
         Binding("ctrl+s", "save_file", "Save File"),
+        Binding("f2", "go_to_line", "Go to Line"),
+        Binding("f3", "find_text", "Find"),
         Binding("f5", "refresh_project_tree", "Refresh Project Tree"),
         Binding("ctrl+q", "quit", "Quit"),
     ]
@@ -380,6 +567,7 @@ class TerminalCodeEditorApp(App[None]):
         self.project_path = (project_path or Path.cwd()).expanduser().resolve()
         self.current_file: Path | None = None
         self._saved_contents: str | None = None
+        self._find_query = ""
         self.project_width = MIN_PROJECT_WIDTH
         self.terminal_height = 15.0
         self.layout_mode: LayoutMode = "default"
@@ -663,6 +851,116 @@ class TerminalCodeEditorApp(App[None]):
     def action_focus_editor(self) -> None:
         """Focus the text editor."""
         self.query_one("#editor-pane", CodeEditor).focus()
+
+    def action_go_to_line(self) -> None:
+        """Prompt for a line number and move the editor cursor there."""
+        self.push_screen(GoToLineScreen(), self._go_to_line)
+
+    def _go_to_line(self, value: str | None) -> None:
+        if value is None:
+            return
+
+        try:
+            line_number = int(value)
+        except ValueError:
+            self.notify("Enter a valid line number.", severity="warning")
+            return
+
+        editor = self.query_one("#editor-pane", CodeEditor)
+        line_count = len(editor.text.split("\n"))
+        if not 1 <= line_number <= line_count:
+            self.notify(
+                f"Line number must be between 1 and {line_count}.",
+                severity="warning",
+            )
+            return
+
+        editor.focus()
+        editor.move_cursor((line_number - 1, 0), center=True)
+
+    def action_find_text(self) -> None:
+        """Prompt for text and select its next occurrence in the editor."""
+        self.push_screen(FindScreen(self._find_query), self._find_text)
+
+    def _find_text(self, result: tuple[str, bool] | None) -> None:
+        if result is None:
+            return
+
+        query, backwards = result
+        if not query:
+            return
+        self._find_query = query
+        self._select_match(query, backwards)
+
+    def _select_match(self, query: str, backwards: bool = False) -> bool:
+        editor = self.query_one("#editor-pane", CodeEditor)
+        text = editor.text
+        cursor_row, cursor_column = editor.cursor_location
+        cursor_offset = sum(
+            len(line) + 1 for line in text.split("\n")[:cursor_row]
+        ) + cursor_column
+
+        if backwards:
+            match_start = text.rfind(query, 0, cursor_offset)
+        else:
+            match_start = text.find(query, cursor_offset)
+        if match_start == -1:
+            match_start = text.rfind(query) if backwards else text.find(query)
+        if match_start == -1:
+            self.notify(f"No matches found for {query!r}.", severity="warning")
+            return False
+
+        match_end = match_start + len(query)
+        before_match = text[:match_start]
+        through_match = text[:match_end]
+        start = (before_match.count("\n"), len(before_match.rsplit("\n", 1)[-1]))
+        end = (through_match.count("\n"), len(through_match.rsplit("\n", 1)[-1]))
+        editor.selection = (
+            (end, start) if backwards else (start, end)
+        )
+        return True
+
+    def action_replace_text(self) -> None:
+        """Prompt for text to replace in the editor."""
+        self.push_screen(ReplaceScreen(self._find_query), self._replace_text)
+
+    def _replace_text(self, result: tuple[str, str, bool] | None) -> None:
+        if result is None:
+            return
+
+        query, replacement, replace_all = result
+        if not query:
+            return
+
+        self._find_query = query
+        editor = self.query_one("#editor-pane", CodeEditor)
+        if replace_all:
+            count = editor.text.count(query)
+            if not count:
+                self.notify(f"No matches found for {query!r}.", severity="warning")
+                return
+
+            editor.replace(
+                editor.text.replace(query, replacement),
+                (0, 0),
+                editor.document.end,
+                maintain_selection_offset=False,
+            )
+            occurrence = "occurrence" if count == 1 else "occurrences"
+            self.notify(f"Replaced {count} {occurrence}.")
+            return
+
+        if editor.selected_text != query and not self._select_match(query):
+            return
+        selection_start, selection_end = editor.selection
+        start, end = sorted((selection_start, selection_end))
+        editor.replace(
+            replacement,
+            start,
+            end,
+            maintain_selection_offset=False,
+        )
+        self.notify("Replaced one occurrence.")
 
     def action_save_file(self) -> None:
         """Save the current editor contents to the selected file."""

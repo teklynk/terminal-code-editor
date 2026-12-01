@@ -6,8 +6,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from code_editor.app import (
+    GoToLineScreen,
     LayoutChooserScreen,
     ProjectDirectoryTree,
+    ReplaceScreen,
     TerminalCodeEditorApp,
 )
 
@@ -137,7 +139,7 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
                     "full-height-project-right",
                 )
 
-    async def test_f6_cycles_focus_through_main_panes(self) -> None:
+    async def test_f8_cycles_focus_through_main_panes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             with patch(
                 "code_editor.app._load_config",
@@ -148,9 +150,54 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
             self.disable_periodic_tree_refresh()
             async with app.run_test() as pilot:
                 for expected_id in ("editor-pane", "terminal-section", "project-pane"):
-                    await pilot.press("f6")
+                    await pilot.press("f8")
                     await pilot.pause()
                     self.assertEqual(app.screen.focused.id, expected_id)
+
+    async def test_f6_selects_the_current_editor_line(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch(
+                "code_editor.app._load_config",
+                return_value=("dracula", False, "default", None),
+            ):
+                app = TerminalCodeEditorApp(Path(directory))
+
+            self.disable_periodic_tree_refresh()
+            async with app.run_test() as pilot:
+                editor = app.query_one("#editor-pane")
+                editor.text = "first\nsecond"
+                editor.cursor_location = (1, 3)
+                editor.focus()
+
+                await pilot.press("f6")
+                await pilot.pause()
+
+                self.assertIs(app.screen.focused, editor)
+                self.assertIn("second", editor.selected_text)
+
+    async def test_f2_moves_cursor_to_requested_line(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch(
+                "code_editor.app._load_config",
+                return_value=("dracula", False, "default", None),
+            ):
+                app = TerminalCodeEditorApp(Path(directory))
+
+            self.disable_periodic_tree_refresh()
+            async with app.run_test() as pilot:
+                editor = app.query_one("#editor-pane")
+                editor.text = "first\nsecond\nthird"
+                editor.focus()
+
+                await pilot.press("f2")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, GoToLineScreen)
+
+                await pilot.press("3", "enter")
+                await pilot.pause()
+
+                self.assertEqual(editor.cursor_location, (2, 0))
+                self.assertIs(app.screen.focused, editor)
 
     async def test_ctrl_b_hides_project_pane_without_collapsing_other_panes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -192,6 +239,92 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(project.display)
                     self.assertTrue(project_handle.display)
                     self.assertFalse(root.has_class("project-hidden"))
+
+    async def test_ctrl_f_finds_next_match_and_wraps(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch(
+                "code_editor.app._load_config",
+                return_value=("dracula", False, "default", None),
+            ):
+                app = TerminalCodeEditorApp(Path(directory))
+
+            self.disable_periodic_tree_refresh()
+            async with app.run_test() as pilot:
+                editor = app.query_one("#editor-pane")
+                editor.text = "one two one"
+                editor.cursor_location = (0, 5)
+                editor.focus()
+
+                await pilot.press("f3")
+                await pilot.press("o", "n", "e", "enter")
+                await pilot.pause()
+
+                self.assertEqual(editor.selection, ((0, 8), (0, 11)))
+
+                await pilot.press("f3")
+                await pilot.press("enter")
+                await pilot.pause()
+
+                self.assertEqual(editor.selection, ((0, 0), (0, 3)))
+
+    async def test_find_previous_and_replace(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch(
+                "code_editor.app._load_config",
+                return_value=("dracula", False, "default", None),
+            ):
+                app = TerminalCodeEditorApp(Path(directory))
+
+            self.disable_periodic_tree_refresh()
+            async with app.run_test() as pilot:
+                editor = app.query_one("#editor-pane")
+                editor.text = "one two one"
+                editor.cursor_location = (0, 0)
+                editor.focus()
+
+                await pilot.press("f3")
+                await pilot.press("o", "n", "e")
+                await pilot.click("#previous")
+                await pilot.pause()
+
+                self.assertEqual(editor.selection, ((0, 11), (0, 8)))
+
+                await pilot.press("f4")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, ReplaceScreen)
+                self.assertEqual(editor.text, "one two one")
+
+                await pilot.press("tab", "O", "N", "E", "enter")
+                await pilot.pause()
+
+                self.assertEqual(editor.text, "one two ONE")
+
+                await pilot.press("f4")
+                await pilot.press("tab", "x")
+                await pilot.click("#replace-all")
+                await pilot.pause()
+
+                self.assertEqual(editor.text, "x two ONE")
+
+    async def test_f4_opens_replace_without_changing_text(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch(
+                "code_editor.app._load_config",
+                return_value=("dracula", False, "default", None),
+            ):
+                app = TerminalCodeEditorApp(Path(directory))
+
+            self.disable_periodic_tree_refresh()
+            async with app.run_test() as pilot:
+                editor = app.query_one("#editor-pane")
+                editor.text = "leave this unchanged"
+                editor.focus()
+
+                await pilot.press("f4")
+                await pilot.pause()
+
+                self.assertIsInstance(app.screen, ReplaceScreen)
+                self.assertEqual(editor.text, "leave this unchanged")
 
     async def test_editor_tab_indents_and_shift_tab_unindents(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

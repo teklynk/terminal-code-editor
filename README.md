@@ -19,6 +19,9 @@ does not require a graphical desktop.
 - Browse a project directory and open files from the tree.
 - Edit files with line numbers, syntax highlighting, and an unsaved-change
   indicator.
+- Jump to a line with `F2`.
+- Find text with `F3`, including previous/next matches, and replace one or
+  all occurrences with `F4`.
 - Save with `Ctrl+S`. When opening another file with unsaved changes, choose
   **Save**, **Discard**, or **Cancel**; `Escape` cancels.
 - Resize the project, editor, and terminal panes by dragging their dividers.
@@ -142,14 +145,17 @@ also updates `"default_theme"` automatically.
 | --- | --- |
 | `Ctrl+B` | Toggle the project tree and expand the editor when hidden |
 | `Ctrl+E` | Focus the editor |
+| `F2` | Go to line |
+| `F3` | Find previous or next occurrence |
+| `F4` | Replace one or all occurrences |
 | `Ctrl+P` | Open the command palette |
 | `Ctrl+Q` | Quit |
 | `Ctrl+S` | Save the current file |
 | `Ctrl+T` | Focus the terminal |
-| `F6` | Cycle focus forward through the panes |
+| `F6` | Select the current editor line |
+| `F8` | Cycle focus forward through the panes |
 | `Tab` / `Shift+Tab` | Indent / unindent in the editor |
 | `F5` | Refresh the project tree |
-
 
 ## Linux Desktop Menu Entry Examples
 ```bash
