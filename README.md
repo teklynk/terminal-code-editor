@@ -22,8 +22,8 @@ does not require a graphical desktop.
 - Save with `Ctrl+S`. When opening another file with unsaved changes, choose
   **Save**, **Discard**, or **Cancel**; `Escape` cancels.
 - Resize the project, editor, and terminal panes by dragging their dividers.
-- Refresh the project tree with `F5` after files are created or removed outside
-  the editor.
+- Automatically refresh the project tree every five seconds, or refresh it
+  immediately with `F5` after files are created or removed outside the editor.
 - Use an interactive shell in the terminal pane, with ANSI colors and
   scrollback. The shell starts in the project directory.
 - Change the application theme from the command palette or set the startup

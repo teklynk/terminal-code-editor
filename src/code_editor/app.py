@@ -24,6 +24,7 @@ from .widgets.terminal import PTYTerminal
 DEFAULT_THEME = "dracula"
 MIN_PROJECT_WIDTH = 10.0
 MAX_PROJECT_WIDTH = 60.0
+PROJECT_TREE_REFRESH_INTERVAL = 5.0
 
 
 def _user_config_path() -> Path:
@@ -272,6 +273,10 @@ class TerminalCodeEditorApp(App[None]):
 
         self.theme = theme
         self._sync_editor_theme(theme)
+        self.set_interval(
+            PROJECT_TREE_REFRESH_INTERVAL,
+            self._refresh_project_tree,
+        )
 
     def watch_theme(self, theme: str) -> None:
         if self.is_mounted:
@@ -392,9 +397,12 @@ class TerminalCodeEditorApp(App[None]):
 
     async def action_refresh_project_tree(self) -> None:
         """Reload the project tree from the filesystem."""
+        await self._refresh_project_tree()
+        self.notify("Project tree refreshed.")
+
+    async def _refresh_project_tree(self) -> None:
         tree = self.query_one("#project-pane", DirectoryTree)
         await tree.reload()
-        self.notify("Project tree refreshed.")
 
     def action_focus_terminal(self) -> None:
         """Focus the integrated terminal."""
