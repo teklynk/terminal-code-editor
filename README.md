@@ -5,9 +5,14 @@ file tree, a syntax-highlighted editor, and an interactive shell in one
 resizable terminal interface. It runs locally or inside an SSH terminal and
 does not require a graphical desktop.
 
+**Dracula Theme**
 ![Terminal Code Editor showing the project tree, code editor, and terminal](<Screenshot from 2026-11-30 19-53-30.png>)
 
+**Tokyo-Night Theme**
 ![Terminal Code Editor showing the project tree, code editor, and terminal](<Screenshot from 2026-11-30 23-20-10.png>)
+
+**ANSI-Dark Theme** (minimal, native terminal transparancy)
+![Terminal Code Editor showing the project tree, code editor, and terminal](<Screenshot from 2026-12-01 00-51-09.png>)
 
 ## Features
 
