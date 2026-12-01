@@ -16,8 +16,8 @@ class AppLayoutTests(unittest.TestCase):
 
     def test_project_pane_can_be_resized_back_to_ten_percent(self) -> None:
         with patch(
-            "code_editor.app._load_default_theme",
-            return_value=("dracula", None),
+            "code_editor.app._load_config",
+            return_value=("dracula", False, None),
         ):
             app = TerminalCodeEditorApp()
 
@@ -38,8 +38,8 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
     async def test_f6_cycles_focus_through_main_panes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             with patch(
-                "code_editor.app._load_default_theme",
-                return_value=("dracula", None),
+                "code_editor.app._load_config",
+                return_value=("dracula", False, None),
             ):
                 app = TerminalCodeEditorApp(Path(directory))
 
@@ -52,8 +52,8 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
     async def test_editor_tab_indents_and_shift_tab_unindents(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             with patch(
-                "code_editor.app._load_default_theme",
-                return_value=("dracula", None),
+                "code_editor.app._load_config",
+                return_value=("dracula", False, None),
             ):
                 app = TerminalCodeEditorApp(Path(directory))
 

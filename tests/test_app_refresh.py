@@ -23,8 +23,8 @@ class ProjectTreeRefreshTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             project_path = Path(temporary_directory)
             with patch(
-                "code_editor.app._load_default_theme",
-                return_value=("tokyo-night", None),
+                "code_editor.app._load_config",
+                return_value=("tokyo-night", False, None),
             ):
                 app = ProjectTreeTestApp(project_path=project_path)
 

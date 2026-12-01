@@ -21,6 +21,8 @@ does not require a graphical desktop.
   scrollback. The shell starts in the project directory.
 - Change the application theme from the command palette or set the startup
   theme in the user configuration file.
+- Configure editor word wrapping in the user configuration file; it is off by
+  default.
 
 ## Requirements
 
@@ -112,13 +114,15 @@ If `XDG_CONFIG_HOME` is set, the file is instead located at
 
 ```json
 {
-  "default_theme": "tokyo-night"
+  "default_theme": "tokyo-night",
+  "word_wrap": false
 }
 ```
 
 The theme name must match an application theme available in the command
-palette. A palette selection applies to the current session; edit the config
-file to change the startup default.
+palette. Set `"word_wrap": true` to enable editor word wrapping. A palette
+selection applies to the current session; edit the config file to change the
+startup defaults.
 
 ## Keyboard shortcuts
 

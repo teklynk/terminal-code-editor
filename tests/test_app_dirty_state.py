@@ -31,8 +31,8 @@ class AppDirtyStateTests(unittest.IsolatedAsyncioTestCase):
             file_path = project_path / "test.txt"
             file_path.write_text("saved", encoding="utf-8")
             with patch(
-                "code_editor.app._load_default_theme",
-                return_value=("tokyo-night", None),
+                "code_editor.app._load_config",
+                return_value=("tokyo-night", False, None),
             ):
                 app = DirtyStateTestApp(project_path=project_path)
 

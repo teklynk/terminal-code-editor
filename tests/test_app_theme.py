@@ -18,8 +18,8 @@ class ThemeTestApp(TerminalCodeEditorApp):
 class AppThemeTests(unittest.IsolatedAsyncioTestCase):
     async def test_configured_theme_and_runtime_theme_changes(self) -> None:
         with patch(
-            "code_editor.app._load_default_theme",
-            return_value=("tokyo-night", None),
+            "code_editor.app._load_config",
+            return_value=("tokyo-night", False, None),
         ):
             app = ThemeTestApp()
 

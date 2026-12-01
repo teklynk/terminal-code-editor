@@ -32,35 +32,51 @@ def _user_config_path() -> Path:
     return base_path / "code-editor" / "config.json"
 
 
-def _load_default_theme(config_path: Path) -> tuple[str, str | None]:
+def _load_config(config_path: Path) -> tuple[str, bool, str | None]:
     try:
         contents = config_path.read_text(encoding="utf-8")
     except FileNotFoundError:
         try:
             config_path.parent.mkdir(parents=True, exist_ok=True)
             config_path.write_text(
-                json.dumps({"default_theme": DEFAULT_THEME}, indent=2) + "\n",
+                json.dumps(
+                    {"default_theme": DEFAULT_THEME, "word_wrap": False},
+                    indent=2,
+                )
+                + "\n",
                 encoding="utf-8",
             )
         except OSError as error:
-            return DEFAULT_THEME, f"Could not create {config_path}: {error}"
-        return DEFAULT_THEME, None
+            return DEFAULT_THEME, False, f"Could not create {config_path}: {error}"
+        return DEFAULT_THEME, False, None
     except (OSError, UnicodeError) as error:
-        return DEFAULT_THEME, f"Could not read {config_path}: {error}"
+        return DEFAULT_THEME, False, f"Could not read {config_path}: {error}"
 
     try:
         config = json.loads(contents)
     except json.JSONDecodeError as error:
-        return DEFAULT_THEME, f"Invalid JSON in {config_path}: {error}"
+        return DEFAULT_THEME, False, f"Invalid JSON in {config_path}: {error}"
 
     if not isinstance(config, dict):
-        return DEFAULT_THEME, f"Expected a JSON object in {config_path}."
+        return DEFAULT_THEME, False, f"Expected a JSON object in {config_path}."
 
     theme = config.get("default_theme", DEFAULT_THEME)
     if not isinstance(theme, str):
-        return DEFAULT_THEME, f"'default_theme' must be a string in {config_path}."
+        return (
+            DEFAULT_THEME,
+            False,
+            f"'default_theme' must be a string in {config_path}.",
+        )
 
-    return theme, None
+    word_wrap = config.get("word_wrap", False)
+    if not isinstance(word_wrap, bool):
+        return (
+            DEFAULT_THEME,
+            False,
+            f"'word_wrap' must be a boolean in {config_path}.",
+        )
+
+    return theme, word_wrap, None
 
 
 # Keep Textual's tree navigation bindings but omit its bulk expand/collapse shortcut.
@@ -203,7 +219,9 @@ class TerminalCodeEditorApp(App[None]):
         self.project_width = MIN_PROJECT_WIDTH
         self.terminal_height = 15.0
         self.config_path = _user_config_path()
-        self.default_theme, self._config_error = _load_default_theme(self.config_path)
+        self.default_theme, self.word_wrap, self._config_error = _load_config(
+            self.config_path
+        )
 
     def compose(self) -> ComposeResult:
         """Compose the project tree, editor, and interactive terminal."""
@@ -221,6 +239,7 @@ class TerminalCodeEditorApp(App[None]):
                         classes="code",
                         id="editor-pane",
                         show_line_numbers=True,
+                        soft_wrap=self.word_wrap,
                     ),
                     id="editor-container",
                 ),
