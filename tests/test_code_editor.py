@@ -5,6 +5,14 @@ from code_editor.widgets.code_editor import CodeEditor
 
 
 class CodeEditorTests(unittest.TestCase):
+    def test_shift_tab_unindents_selected_lines(self) -> None:
+        editor = CodeEditor(text="    first\n    second\n")
+        editor.selection = ((0, 0), (1, 3))
+
+        editor.action_unindent()
+
+        self.assertEqual(editor.text, "first\nsecond\n")
+
     def test_scss_uses_scss_lexer(self) -> None:
         editor = CodeEditor()
         editor.load_file(

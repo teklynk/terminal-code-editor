@@ -46,10 +46,22 @@ Pass the project directory to open:
 python3 -m code_editor.app /path/to/project
 ```
 
-If you omit the path, the current working directory is opened:
+If you omit the path, you are prompted to enter a project directory. Press
+Enter to use the current working directory:
 
 ```bash
 python3 -m code_editor.app
+```
+
+For a Linux desktop application menu entry, set `Terminal=true` so the prompt
+opens in a terminal:
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=Terminal Code Editor
+Exec=/absolute/path/to/checkout/.venv/bin/terminal-code-editor
+Terminal=true
 ```
 
 For SSH use, run it in an interactive session with a pseudo-terminal:
@@ -116,4 +128,16 @@ file to change the startup default.
 | `Ctrl+Q` | Quit |
 | `Ctrl+S` | Save the current file |
 | `Ctrl+T` | Focus the terminal |
+| `F6` | Cycle focus forward through the panes |
+| `Tab` / `Shift+Tab` | Indent / unindent in the editor |
 | `F5` | Refresh the project tree |
+
+
+## Linux Desktop Menu Entry Examples
+```bash
+bash -c 'cd "$HOME/scripts/terminal-code-editor" && exec .venv/bin/terminal-code-editor'
+```
+
+```bash
+tilix --working-directory=/home/rjones/scripts/terminal-code-editor --command=/home/rjones/scripts/terminal-code-editor/.venv/bin/terminal-code-editor
+```

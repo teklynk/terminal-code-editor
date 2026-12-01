@@ -8,6 +8,7 @@ from pygments import lex
 from pygments.lexer import Lexer
 from pygments.lexers import get_lexer_by_name
 from pygments.token import Comment, Keyword, Literal, Name, Number, Operator, Punctuation
+from textual.binding import Binding
 from textual.widgets import TextArea
 
 
@@ -48,9 +49,34 @@ PYGMENTS_LEXER_BY_EXTENSION: dict[str, Lexer] = {
 class CodeEditor(TextArea):
     """Textual editor with Pygments highlighting for Pug and SCSS files."""
 
+    BINDINGS = [
+        Binding("shift+tab", "unindent", "Unindent", show=False, priority=True)
+    ]
+
     def __init__(self, **kwargs: object) -> None:
         self._pygments_lexer: Lexer | None = None
+        kwargs.setdefault("tab_behavior", "indent")
         super().__init__(**kwargs)
+
+    def action_unindent(self) -> None:
+        """Remove one indentation level from the cursor or selected lines."""
+        selection_start, selection_end = self.selection
+        first_row = min(selection_start[0], selection_end[0])
+        last_row = max(selection_start[0], selection_end[0])
+        selection_end_column = max(selection_start, selection_end)[1]
+        if selection_start != selection_end and selection_end_column == 0:
+            last_row -= 1
+
+        for row in range(last_row, first_row - 1, -1):
+            line = self.document[row]
+            if line.startswith("\t"):
+                unindent_length = 1
+            else:
+                leading_spaces = len(line) - len(line.lstrip(" "))
+                unindent_length = min(self.indent_width, leading_spaces)
+
+            if unindent_length:
+                self.delete((row, 0), (row, unindent_length))
 
     def load_file(self, path: Path, contents: str) -> None:
         extension = path.suffix.lower()

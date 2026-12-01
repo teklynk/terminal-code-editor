@@ -19,3 +19,6 @@ dev = ["black", "ruff"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[project.scripts]
+terminal-code-editor = "code_editor.app:main"

@@ -63,6 +63,15 @@ def _load_default_theme(config_path: Path) -> tuple[str, str | None]:
     return theme, None
 
 
+# Keep Textual's tree navigation bindings but omit its bulk expand/collapse shortcut.
+class ProjectDirectoryTree(DirectoryTree, inherit_bindings=False):
+    BINDINGS = [
+        binding
+        for key, binding in DirectoryTree._merged_bindings
+        if key != "shift+space"
+    ]
+
+
 class ResizeHandle(Widget):
     """Mouse-draggable divider for adjacent panes."""
 
@@ -178,6 +187,7 @@ class TerminalCodeEditorApp(App[None]):
 
     BINDINGS = [
         Binding("ctrl+b", "toggle_sidebar", "Toggle Sidebar"),
+        Binding("f6", "cycle_panes", "Cycle Pane Focus", priority=True),
         Binding("ctrl+t", "focus_terminal", "Focus Terminal"),
         Binding("ctrl+e", "focus_editor", "Focus Editor"),
         Binding("ctrl+s", "save_file", "Save File"),
@@ -199,7 +209,7 @@ class TerminalCodeEditorApp(App[None]):
         """Compose the project tree, editor, and interactive terminal."""
         with Vertical(id="main-layout"):
             yield Horizontal(
-                DirectoryTree(str(self.project_path), id="project-pane"),
+                ProjectDirectoryTree(str(self.project_path), id="project-pane"),
                 ResizeHandle(
                     "vertical",
                     self._resize_project_pane,
@@ -357,6 +367,10 @@ class TerminalCodeEditorApp(App[None]):
         pane = self.query_one("#project-pane", DirectoryTree)
         pane.display = not pane.display
 
+    def action_cycle_panes(self) -> None:
+        """Cycle focus through the project tree, editor, and terminal."""
+        self.screen.focus_next("#project-pane, #editor-pane, #terminal-section")
+
     async def action_refresh_project_tree(self) -> None:
         """Reload the project tree from the filesystem."""
         tree = self.query_one("#project-pane", DirectoryTree)
@@ -400,7 +414,21 @@ def main() -> None:
     parser.add_argument("path", nargs="?", default=None, help="Project directory path")
     args = parser.parse_args()
 
-    project_path = Path(args.path) if args.path else None
+    if args.path is None:
+        default_path = Path.cwd()
+        try:
+            entered_path = input(f"Project directory [{default_path}]: ").strip()
+        except EOFError:
+            parser.error(
+                "no project path provided and no interactive terminal is available"
+            )
+        project_path = Path(entered_path).expanduser() if entered_path else default_path
+    else:
+        project_path = Path(args.path).expanduser()
+
+    if not project_path.is_dir():
+        parser.error(f"project path is not a directory: {project_path}")
+
     TerminalCodeEditorApp(project_path=project_path).run()
 
 
