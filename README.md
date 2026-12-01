@@ -140,7 +140,7 @@ also updates `"default_theme"` automatically.
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+B` | Toggle the project tree |
+| `Ctrl+B` | Toggle the project tree and expand the editor when hidden |
 | `Ctrl+E` | Focus the editor |
 | `Ctrl+P` | Open the command palette |
 | `Ctrl+Q` | Quit |

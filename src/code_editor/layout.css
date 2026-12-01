@@ -95,3 +95,9 @@ TextArea.code {
 #main-layout.full-height-project #terminal-section {
     column-span: 1;
 }
+
+#main-layout.project-hidden #editor-container,
+#main-layout.project-hidden #terminal-resize-handle,
+#main-layout.project-hidden #terminal-section {
+    column-span: 3;
+}

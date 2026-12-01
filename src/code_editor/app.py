@@ -629,7 +629,10 @@ class TerminalCodeEditorApp(App[None]):
     def action_toggle_sidebar(self) -> None:
         """Toggle the project tree visibility."""
         pane = self.query_one("#project-pane", DirectoryTree)
-        pane.display = not pane.display
+        is_visible = not pane.display
+        pane.display = is_visible
+        self.query_one("#project-resize-handle").display = is_visible
+        self.query_one("#main-layout").set_class(not is_visible, "project-hidden")
 
     def action_cycle_panes(self) -> None:
         """Cycle focus through the project tree, editor, and terminal."""

@@ -152,6 +152,47 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertEqual(app.screen.focused.id, expected_id)
 
+    async def test_ctrl_b_hides_project_pane_without_collapsing_other_panes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch(
+                "code_editor.app._load_config",
+                return_value=("dracula", False, "default", None),
+            ):
+                app = TerminalCodeEditorApp(Path(directory))
+
+            self.disable_periodic_tree_refresh()
+            async with app.run_test(size=(120, 40)) as pilot:
+                root = app.query_one("#main-layout")
+                project = app.query_one("#project-pane")
+                project_handle = app.query_one("#project-resize-handle")
+                editor = app.query_one("#editor-container")
+                terminal = app.query_one("#terminal-section")
+
+                for mode in (
+                    "default",
+                    "full-height-project-left",
+                    "default-project-right",
+                    "full-height-project-right",
+                ):
+                    app._set_layout_mode(mode)
+                    app.query_one("#editor-pane").focus()
+                    await pilot.press("ctrl+b")
+                    await pilot.pause()
+
+                    self.assertFalse(project.display)
+                    self.assertFalse(project_handle.display)
+                    self.assertEqual(editor.region.x, root.region.x)
+                    self.assertEqual(editor.region.width, root.region.width)
+                    self.assertEqual(terminal.region.x, root.region.x)
+                    self.assertEqual(terminal.region.width, root.region.width)
+                    self.assertLessEqual(editor.region.bottom, terminal.region.y)
+
+                    await pilot.press("ctrl+b")
+                    await pilot.pause()
+                    self.assertTrue(project.display)
+                    self.assertTrue(project_handle.display)
+                    self.assertFalse(root.has_class("project-hidden"))
+
     async def test_editor_tab_indents_and_shift_tab_unindents(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             with patch(
