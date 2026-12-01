@@ -100,7 +100,8 @@ Pygments lexers.
 ## Themes
 
 `Ctrl+P` opens Textual's command palette, where you can change the theme for
-the current session. To choose the theme used at startup, edit:
+the current session. The startup default is Dracula. To choose another theme
+for startup, edit:
 
 ```text
 ~/.config/code-editor/config.json

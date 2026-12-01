@@ -37,6 +37,7 @@ ANSI_COLOR_INDEX = {
     "brightblack": 8,
     "brightred": 9,
     "brightgreen": 10,
+    "brightbrown": 11,
     "brightyellow": 11,
     "brightblue": 12,
     "brightmagenta": 13,
