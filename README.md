@@ -7,6 +7,8 @@ does not require a graphical desktop.
 
 ![Terminal Code Editor showing the project tree, code editor, and terminal](<Screenshot from 2026-11-30 19-53-30.png>)
 
+![Terminal Code Editor showing the project tree, code editor, and terminal](<Screenshot from 2026-11-30 23-20-10.png>)
+
 ## Features
 
 - Browse a project directory and open files from the tree.
