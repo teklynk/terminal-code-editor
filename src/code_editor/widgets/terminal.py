@@ -41,6 +41,7 @@ ANSI_COLOR_INDEX = {
     "brightyellow": 11,
     "brightblue": 12,
     "brightmagenta": 13,
+    "bfightmagenta": 13,
     "brightcyan": 14,
     "brightwhite": 15,
 }
