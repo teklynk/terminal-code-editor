@@ -1,0 +1,5 @@
+# Terminal TUI Frameworks (Python)
+textual[syntax]>=0.48.0  # TUI framework with syntax highlighting grammars
+pyte>=0.7.0              # PTY-based terminal emulator for bash
+rich>=13.7.0             # Rich text formatting and syntax highlighting
+Pygments>=2.13.0         # Pug and SCSS syntax lexers

@@ -1,0 +1,117 @@
+# Terminal Code Editor
+
+A lightweight terminal IDE built with Python and Textual. It combines a project
+file tree, a syntax-highlighted editor, and an interactive shell in one
+resizable terminal interface. It runs locally or inside an SSH terminal and
+does not require a graphical desktop.
+
+## Features
+
+- Browse a project directory and open files from the tree.
+- Edit files with line numbers, syntax highlighting, and an unsaved-change
+  indicator.
+- Save with `Ctrl+S`. When opening another file with unsaved changes, choose
+  **Save**, **Discard**, or **Cancel**; `Escape` cancels.
+- Resize the project, editor, and terminal panes by dragging their dividers.
+- Refresh the project tree with `F5` after files are created or removed outside
+  the editor.
+- Use an interactive shell in the terminal pane, with ANSI colors and
+  scrollback. The shell starts in the project directory.
+- Change the application theme from the command palette or set the startup
+  theme in the user configuration file.
+
+## Requirements
+
+- Python 3.11 or newer.
+- A POSIX-compatible system such as Linux, macOS, or WSL. The integrated shell
+  uses a pseudo-terminal.
+
+## Install
+
+From the project checkout:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+```
+
+## Run
+
+Pass the project directory to open:
+
+```bash
+python3 -m code_editor.app /path/to/project
+```
+
+If you omit the path, the current working directory is opened:
+
+```bash
+python3 -m code_editor.app
+```
+
+For SSH use, run it in an interactive session with a pseudo-terminal:
+
+```bash
+ssh -t user@server '/path/to/venv/bin/python -m code_editor.app /path/to/project'
+```
+
+## Syntax highlighting
+
+The editor includes line numbers and syntax highlighting for:
+
+| Language | File extensions |
+| --- | --- |
+| Bash / shell | `.bash`, `.sh`, `.zsh` |
+| CSS | `.css` |
+| Go | `.go` |
+| HTML | `.html`, `.htm` |
+| Java | `.java` |
+| JavaScript | `.js`, `.jsx`, `.mjs`, `.ts`, `.tsx` |
+| JSON | `.json` |
+| Markdown | `.md`, `.markdown` |
+| Pug | `.pug` |
+| Python | `.py`, `.pyi` |
+| Rust | `.rs` |
+| SCSS | `.scss` |
+| SQL | `.sql` |
+| TOML | `.toml` |
+| XML | `.xml` |
+| YAML | `.yaml`, `.yml` |
+
+Most languages use Textual's Tree-sitter highlighting. Pug and SCSS use
+Pygments lexers.
+
+## Themes
+
+`Ctrl+P` opens Textual's command palette, where you can change the theme for
+the current session. To choose the theme used at startup, edit:
+
+```text
+~/.config/code-editor/config.json
+```
+
+If `XDG_CONFIG_HOME` is set, the file is instead located at
+`$XDG_CONFIG_HOME/code-editor/config.json`. For example:
+
+```json
+{
+  "default_theme": "tokyo-night"
+}
+```
+
+The theme name must match an application theme available in the command
+palette. A palette selection applies to the current session; edit the config
+file to change the startup default.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+B` | Toggle the project tree |
+| `Ctrl+E` | Focus the editor |
+| `Ctrl+P` | Open the command palette |
+| `Ctrl+Q` | Quit |
+| `Ctrl+S` | Save the current file |
+| `Ctrl+T` | Focus the terminal |
+| `F5` | Refresh the project tree |

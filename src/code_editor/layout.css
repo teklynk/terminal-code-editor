@@ -1,0 +1,84 @@
+/* Main application layout */
+Screen {
+    layout: vertical;
+}
+
+#main-layout {
+    width: 100%;
+    height: 100%;
+}
+
+/* Project tree and editor share the top row */
+#top-section {
+    width: 100%;
+    height: 1fr;
+    layout: horizontal;
+}
+
+#project-pane {
+    width: 10%;
+    min-width: 10%;
+    height: 1fr;
+    background: $surface;
+}
+
+#editor-pane {
+    width: 100%;
+    min-width: 10;
+    height: 1fr;
+    background: $background;
+}
+
+#editor-container {
+    width: 1fr;
+    min-width: 10;
+    height: 1fr;
+}
+
+#file-status {
+    width: 100%;
+    height: 1;
+    padding: 0 1;
+    background: $surface;
+    color: $text;
+}
+
+#project-resize-handle {
+    width: 2;
+    height: 1fr;
+}
+
+#terminal-resize-handle {
+    width: 100%;
+    height: 1;
+}
+
+ResizeHandle {
+    background: $panel;
+}
+
+ResizeHandle:hover {
+    background: $accent;
+}
+
+DirectoryTree {
+    width: 100%;
+    height: 1fr;
+    min-height: 1;
+}
+
+TextArea.code {
+    width: 100%;
+    height: 1fr;
+    color: $text;
+}
+
+/* Interactive bash terminal */
+#terminal-section {
+    width: 100%;
+    height: 15%;
+    min-height: 5;
+    background: $background;
+    color: $text;
+    padding: 0 1;
+}
