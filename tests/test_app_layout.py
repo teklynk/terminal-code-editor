@@ -1,10 +1,15 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from code_editor.app import ProjectDirectoryTree, TerminalCodeEditorApp
+from code_editor.app import (
+    LayoutChooserScreen,
+    ProjectDirectoryTree,
+    TerminalCodeEditorApp,
+)
 
 
 class AppLayoutTests(unittest.TestCase):
@@ -17,32 +22,130 @@ class AppLayoutTests(unittest.TestCase):
     def test_project_pane_can_be_resized_back_to_ten_percent(self) -> None:
         with patch(
             "code_editor.app._load_config",
-            return_value=("dracula", False, None),
+            return_value=("dracula", False, "default", None),
         ):
             app = TerminalCodeEditorApp()
 
-        row = SimpleNamespace(
+        layout = SimpleNamespace(
             content_size=SimpleNamespace(width=100),
             region=SimpleNamespace(x=0),
+            styles=SimpleNamespace(),
         )
-        project_pane = SimpleNamespace(styles=SimpleNamespace())
 
-        with patch.object(app, "query_one", side_effect=[row, project_pane]):
+        with patch.object(app, "query_one", return_value=layout):
             app._resize_project_pane(10)
 
         self.assertEqual(app.project_width, 10.0)
-        self.assertEqual(project_pane.styles.width, "10.0%")
+        self.assertEqual(layout.styles.grid_columns, "10.0% 2 1fr")
+
+    def test_right_project_pane_resizing_uses_the_right_edge(self) -> None:
+        with patch(
+            "code_editor.app._load_config",
+            return_value=("dracula", False, "default", None),
+        ):
+            app = TerminalCodeEditorApp()
+        app.layout_mode = "default-project-right"
+
+        layout = SimpleNamespace(
+            content_size=SimpleNamespace(width=100),
+            region=SimpleNamespace(x=0, right=100),
+            styles=SimpleNamespace(),
+        )
+
+        with patch.object(app, "query_one", return_value=layout):
+            app._resize_project_pane(90)
+
+        self.assertEqual(app.project_width, 10.0)
+        self.assertEqual(layout.styles.grid_columns, "1fr 2 10.0%")
 
 
 class AppFocusTests(unittest.IsolatedAsyncioTestCase):
+    def disable_periodic_tree_refresh(self) -> None:
+        self.enterContext(patch("code_editor.app.PROJECT_TREE_REFRESH_INTERVAL", 3600))
+
+    async def test_all_layouts_place_panes_in_the_expected_regions(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch(
+                "code_editor.app._load_config",
+                return_value=("dracula", False, "default", None),
+            ):
+                app = TerminalCodeEditorApp(Path(directory))
+
+            self.disable_periodic_tree_refresh()
+            async with app.run_test() as pilot:
+                root = app.query_one("#main-layout")
+                project = app.query_one("#project-pane")
+                editor = app.query_one("#editor-container")
+                terminal = app.query_one("#terminal-section")
+
+                layouts = (
+                    ("default", False, False),
+                    ("full-height-project-left", False, True),
+                    ("default-project-right", True, False),
+                    ("full-height-project-right", True, True),
+                )
+                for mode, project_on_right, full_height in layouts:
+                    app._set_layout_mode(mode)
+                    await pilot.pause()
+
+                    if project_on_right:
+                        self.assertGreater(project.region.x, editor.region.x)
+                    else:
+                        self.assertLess(project.region.x, editor.region.x)
+
+                    if full_height:
+                        self.assertEqual(project.region.y, root.region.y)
+                        self.assertEqual(project.region.height, root.region.height)
+                        self.assertEqual(editor.region.x, terminal.region.x)
+                        self.assertEqual(editor.region.width, terminal.region.width)
+                        self.assertLess(editor.region.y, terminal.region.y)
+                    else:
+                        self.assertEqual(project.region.y, editor.region.y)
+                        self.assertLessEqual(editor.region.bottom, terminal.region.y)
+                        self.assertEqual(terminal.region.x, root.region.x)
+                        self.assertEqual(terminal.region.width, root.region.width)
+
+    async def test_layout_command_opens_chooser_and_applies_selection(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "config.json"
+            config_path.write_text(
+                json.dumps({"default_theme": "dracula", "word_wrap": False}),
+                encoding="utf-8",
+            )
+            with patch("code_editor.app._user_config_path", return_value=config_path):
+                app = TerminalCodeEditorApp(Path(directory))
+
+            self.disable_periodic_tree_refresh()
+            async with app.run_test() as pilot:
+                layout_command = next(
+                    command
+                    for command in app.get_system_commands(app.screen)
+                    if command.title == "Layout"
+                )
+                layout_command.callback()
+                await pilot.pause()
+
+                self.assertIsInstance(app.screen, LayoutChooserScreen)
+                await app._refresh_project_tree()
+                await pilot.press("down", "down", "down", "enter")
+                await pilot.pause()
+
+                self.assertEqual(app.layout_mode, "full-height-project-right")
+                self.assertNotIsInstance(app.screen, LayoutChooserScreen)
+                self.assertEqual(
+                    json.loads(config_path.read_text(encoding="utf-8"))["layout"],
+                    "full-height-project-right",
+                )
+
     async def test_f6_cycles_focus_through_main_panes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             with patch(
                 "code_editor.app._load_config",
-                return_value=("dracula", False, None),
+                return_value=("dracula", False, "default", None),
             ):
                 app = TerminalCodeEditorApp(Path(directory))
 
+            self.disable_periodic_tree_refresh()
             async with app.run_test() as pilot:
                 for expected_id in ("editor-pane", "terminal-section", "project-pane"):
                     await pilot.press("f6")
@@ -53,10 +156,11 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             with patch(
                 "code_editor.app._load_config",
-                return_value=("dracula", False, None),
+                return_value=("dracula", False, "default", None),
             ):
                 app = TerminalCodeEditorApp(Path(directory))
 
+            self.disable_periodic_tree_refresh()
             async with app.run_test() as pilot:
                 editor = app.query_one("#editor-pane")
                 editor.focus()

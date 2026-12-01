@@ -5,17 +5,18 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Literal
 
-from textual.app import App, ComposeResult
+from textual.app import App, ComposeResult, SystemCommand
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual import events, work
-from textual.screen import ModalScreen
+from textual.screen import ModalScreen, Screen
 from textual.widget import Widget
-from textual.widgets import Button, DirectoryTree, Label, TextArea
+from textual.widgets import Button, DirectoryTree, Label, OptionList, TextArea
+from textual.widgets.option_list import Option
 
 from .widgets.code_editor import CodeEditor
 from .widgets.terminal import PTYTerminal
@@ -25,6 +26,19 @@ DEFAULT_THEME = "dracula"
 MIN_PROJECT_WIDTH = 10.0
 MAX_PROJECT_WIDTH = 60.0
 PROJECT_TREE_REFRESH_INTERVAL = 5.0
+LayoutMode = Literal[
+    "default",
+    "full-height-project-left",
+    "default-project-right",
+    "full-height-project-right",
+]
+DEFAULT_LAYOUT: LayoutMode = "default"
+LAYOUT_CHOICES: tuple[tuple[LayoutMode, str], ...] = (
+    ("default", "Default - project pane on the left"),
+    ("full-height-project-left", "Full-height project pane on the left"),
+    ("default-project-right", "Default - project pane on the right"),
+    ("full-height-project-right", "Full-height project pane on the right"),
+)
 
 
 def _user_config_path() -> Path:
@@ -33,7 +47,9 @@ def _user_config_path() -> Path:
     return base_path / "code-editor" / "config.json"
 
 
-def _load_config(config_path: Path) -> tuple[str, bool, str | None]:
+def _load_config(
+    config_path: Path,
+) -> tuple[str, bool, LayoutMode, str | None]:
     try:
         contents = config_path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -41,31 +57,56 @@ def _load_config(config_path: Path) -> tuple[str, bool, str | None]:
             config_path.parent.mkdir(parents=True, exist_ok=True)
             config_path.write_text(
                 json.dumps(
-                    {"default_theme": DEFAULT_THEME, "word_wrap": False},
+                    {
+                        "default_theme": DEFAULT_THEME,
+                        "word_wrap": False,
+                        "layout": DEFAULT_LAYOUT,
+                    },
                     indent=2,
                 )
                 + "\n",
                 encoding="utf-8",
             )
         except OSError as error:
-            return DEFAULT_THEME, False, f"Could not create {config_path}: {error}"
-        return DEFAULT_THEME, False, None
+            return (
+                DEFAULT_THEME,
+                False,
+                DEFAULT_LAYOUT,
+                f"Could not create {config_path}: {error}",
+            )
+        return DEFAULT_THEME, False, DEFAULT_LAYOUT, None
     except (OSError, UnicodeError) as error:
-        return DEFAULT_THEME, False, f"Could not read {config_path}: {error}"
+        return (
+            DEFAULT_THEME,
+            False,
+            DEFAULT_LAYOUT,
+            f"Could not read {config_path}: {error}",
+        )
 
     try:
         config = json.loads(contents)
     except json.JSONDecodeError as error:
-        return DEFAULT_THEME, False, f"Invalid JSON in {config_path}: {error}"
+        return (
+            DEFAULT_THEME,
+            False,
+            DEFAULT_LAYOUT,
+            f"Invalid JSON in {config_path}: {error}",
+        )
 
     if not isinstance(config, dict):
-        return DEFAULT_THEME, False, f"Expected a JSON object in {config_path}."
+        return (
+            DEFAULT_THEME,
+            False,
+            DEFAULT_LAYOUT,
+            f"Expected a JSON object in {config_path}.",
+        )
 
     theme = config.get("default_theme", DEFAULT_THEME)
     if not isinstance(theme, str):
         return (
             DEFAULT_THEME,
             False,
+            DEFAULT_LAYOUT,
             f"'default_theme' must be a string in {config_path}.",
         )
 
@@ -74,10 +115,60 @@ def _load_config(config_path: Path) -> tuple[str, bool, str | None]:
         return (
             DEFAULT_THEME,
             False,
+            DEFAULT_LAYOUT,
             f"'word_wrap' must be a boolean in {config_path}.",
         )
 
-    return theme, word_wrap, None
+    configured_layout = config.get("layout", DEFAULT_LAYOUT)
+    layout = next(
+        (mode for mode, _ in LAYOUT_CHOICES if configured_layout == mode),
+        None,
+    )
+    if layout is None:
+        allowed_layouts = ", ".join(mode for mode, _ in LAYOUT_CHOICES)
+        return (
+            DEFAULT_THEME,
+            False,
+            DEFAULT_LAYOUT,
+            f"'layout' must be one of {allowed_layouts} in {config_path}.",
+        )
+
+    return theme, word_wrap, layout, None
+
+
+def _save_config_setting(
+    config_path: Path,
+    key: Literal["default_theme", "layout"],
+    value: str,
+) -> str | None:
+    try:
+        contents = config_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        config = {
+            "default_theme": DEFAULT_THEME,
+            "word_wrap": False,
+            "layout": DEFAULT_LAYOUT,
+        }
+    except (OSError, UnicodeError) as error:
+        return f"Could not read {config_path}: {error}"
+    else:
+        try:
+            config = json.loads(contents)
+        except json.JSONDecodeError as error:
+            return f"Invalid JSON in {config_path}: {error}"
+        if not isinstance(config, dict):
+            return f"Expected a JSON object in {config_path}."
+
+    config[key] = value
+    try:
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        config_path.write_text(
+            json.dumps(config, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    except (OSError, UnicodeError) as error:
+        return f"Could not write {config_path}: {error}"
+    return None
 
 
 # Keep Textual's tree navigation bindings but omit its bulk expand/collapse shortcut.
@@ -197,6 +288,78 @@ class UnsavedChangesScreen(ModalScreen[str]):
         self.dismiss("cancel")
 
 
+class LayoutChooserScreen(ModalScreen[LayoutMode | None]):
+    """Choose one of the available pane layouts."""
+
+    BINDINGS = [Binding("escape", "cancel", "Cancel", show=False)]
+
+    CSS = """
+    LayoutChooserScreen {
+        align: center middle;
+        background: $background 60%;
+    }
+
+    #layout-dialog {
+        width: 72;
+        max-width: 90%;
+        height: auto;
+        border: round $primary;
+        background: $surface;
+        padding: 1 2;
+    }
+
+    #layout-title {
+        width: 100%;
+        height: 1;
+        margin-bottom: 1;
+        text-style: bold;
+    }
+
+    #layout-options {
+        width: 100%;
+        height: auto;
+        max-height: 12;
+    }
+    """
+
+    def __init__(self, current_layout: LayoutMode) -> None:
+        super().__init__()
+        self.current_layout = current_layout
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="layout-dialog"):
+            yield Label("Choose a layout", id="layout-title")
+            yield OptionList(
+                *(
+                    Option(
+                        f"{label}{' (current)' if mode == self.current_layout else ''}",
+                        id=mode,
+                    )
+                    for mode, label in LAYOUT_CHOICES
+                ),
+                id="layout-options",
+            )
+
+    def on_mount(self) -> None:
+        options = self.query_one("#layout-options", OptionList)
+        options.highlighted = next(
+            index
+            for index, (mode, _) in enumerate(LAYOUT_CHOICES)
+            if mode == self.current_layout
+        )
+        options.focus()
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        layout_mode = next(
+            (mode for mode, _ in LAYOUT_CHOICES if mode == event.option.id),
+            None,
+        )
+        self.dismiss(layout_mode)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
 class TerminalCodeEditorApp(App[None]):
     """Main application class for the terminal code editor."""
 
@@ -219,32 +382,34 @@ class TerminalCodeEditorApp(App[None]):
         self._saved_contents: str | None = None
         self.project_width = MIN_PROJECT_WIDTH
         self.terminal_height = 15.0
+        self.layout_mode: LayoutMode = "default"
+        self._theme_initialized = False
         self.config_path = _user_config_path()
-        self.default_theme, self.word_wrap, self._config_error = _load_config(
-            self.config_path
-        )
+        (
+            self.default_theme,
+            self.word_wrap,
+            self.default_layout,
+            self._config_error,
+        ) = _load_config(self.config_path)
 
     def compose(self) -> ComposeResult:
         """Compose the project tree, editor, and interactive terminal."""
         with Vertical(id="main-layout"):
-            yield Horizontal(
-                ProjectDirectoryTree(str(self.project_path), id="project-pane"),
-                ResizeHandle(
-                    "vertical",
-                    self._resize_project_pane,
-                    id="project-resize-handle",
+            yield ProjectDirectoryTree(str(self.project_path), id="project-pane")
+            yield ResizeHandle(
+                "vertical",
+                self._resize_project_pane,
+                id="project-resize-handle",
+            )
+            yield Vertical(
+                Label("No file open", id="file-status"),
+                CodeEditor(
+                    classes="code",
+                    id="editor-pane",
+                    show_line_numbers=True,
+                    soft_wrap=self.word_wrap,
                 ),
-                Vertical(
-                    Label("No file open", id="file-status"),
-                    CodeEditor(
-                        classes="code",
-                        id="editor-pane",
-                        show_line_numbers=True,
-                        soft_wrap=self.word_wrap,
-                    ),
-                    id="editor-container",
-                ),
-                id="top-section",
+                id="editor-container",
             )
             yield ResizeHandle(
                 "horizontal",
@@ -272,34 +437,53 @@ class TerminalCodeEditorApp(App[None]):
             theme = fallback
 
         self.theme = theme
+        self._theme_initialized = True
         self._sync_editor_theme(theme)
+        if self.default_layout != DEFAULT_LAYOUT:
+            self._set_layout_mode(self.default_layout)
         self.set_interval(
             PROJECT_TREE_REFRESH_INTERVAL,
-            self._refresh_project_tree,
+            self._auto_refresh_project_tree,
         )
 
     def watch_theme(self, theme: str) -> None:
         if self.is_mounted:
             self._sync_editor_theme(theme)
+            if self._theme_initialized:
+                self._persist_config_setting("default_theme", theme)
+
+    def _persist_config_setting(
+        self,
+        key: Literal["default_theme", "layout"],
+        value: str,
+    ) -> None:
+        error = _save_config_setting(self.config_path, key, value)
+        if error:
+            self.log.error("Could not save configuration: %s", error)
+            self.notify(error, severity="error")
 
     def _sync_editor_theme(self, theme: str) -> None:
         editor = self.query_one("#editor-pane", CodeEditor)
         editor.theme = theme if theme in editor.available_themes else "css"
 
     def _resize_project_pane(self, screen_x: float) -> None:
-        row = self.query_one("#top-section")
-        row_width = row.content_size.width
-        if row_width:
+        layout = self.query_one("#main-layout")
+        layout_width = layout.content_size.width
+        if layout_width:
+            distance_from_edge = (
+                layout.region.right - screen_x
+                if self.layout_mode
+                in {"default-project-right", "full-height-project-right"}
+                else screen_x - layout.region.x
+            )
             self.project_width = min(
                 MAX_PROJECT_WIDTH,
                 max(
                     MIN_PROJECT_WIDTH,
-                    (screen_x - row.region.x) * 100 / row_width,
+                    distance_from_edge * 100 / layout_width,
                 ),
             )
-            self.query_one("#project-pane").styles.width = (
-                f"{self.project_width:.1f}%"
-            )
+            self._set_grid_columns(layout)
 
     def _resize_terminal_pane(self, screen_y: float) -> None:
         layout = self.query_one("#main-layout")
@@ -312,9 +496,65 @@ class TerminalCodeEditorApp(App[None]):
                     (layout.region.bottom - screen_y - 1) * 100 / layout_height,
                 ),
             )
-            self.query_one("#terminal-section").styles.height = (
-                f"{self.terminal_height:.1f}%"
+            layout.styles.grid_rows = f"1fr 1 {self.terminal_height:.1f}%"
+
+    def get_system_commands(self, screen: Screen) -> Iterable[SystemCommand]:
+        yield from super().get_system_commands(screen)
+        yield SystemCommand(
+            "Layout",
+            "Choose the positions of the project, editor, and terminal panes",
+            self.action_choose_layout,
+        )
+
+    def _set_grid_columns(self, layout: Widget) -> None:
+        if self.layout_mode in {
+            "default-project-right",
+            "full-height-project-right",
+        }:
+            layout.styles.grid_columns = f"1fr 2 {self.project_width:.1f}%"
+        else:
+            layout.styles.grid_columns = f"{self.project_width:.1f}% 2 1fr"
+
+    def _set_layout_mode(self, layout_mode: LayoutMode) -> None:
+        project_was_on_right = self.layout_mode in {
+            "default-project-right",
+            "full-height-project-right",
+        }
+        project_on_right = layout_mode in {
+            "default-project-right",
+            "full-height-project-right",
+        }
+        self.layout_mode = layout_mode
+        if self.is_mounted:
+            layout = self.query_one("#main-layout")
+            if project_was_on_right != project_on_right:
+                project = self.query_one("#project-pane")
+                project_handle = self.query_one("#project-resize-handle")
+                editor = self.query_one("#editor-container")
+                if project_on_right:
+                    layout.move_child(editor, before=project)
+                    layout.move_child(project_handle, before=project)
+                else:
+                    layout.move_child(project, before=editor)
+                    layout.move_child(project_handle, before=editor)
+            layout.set_class(
+                layout_mode
+                in {"full-height-project-left", "full-height-project-right"},
+                "full-height-project",
             )
+            layout.set_class(project_on_right, "project-right")
+            self._set_grid_columns(layout)
+
+    def action_choose_layout(self) -> None:
+        self.push_screen(
+            LayoutChooserScreen(self.layout_mode),
+            self._apply_chosen_layout,
+        )
+
+    def _apply_chosen_layout(self, layout_mode: LayoutMode | None) -> None:
+        if layout_mode is not None:
+            self._set_layout_mode(layout_mode)
+            self._persist_config_setting("layout", layout_mode)
 
     def on_directory_tree_file_selected(
         self, event: DirectoryTree.FileSelected
@@ -401,8 +641,17 @@ class TerminalCodeEditorApp(App[None]):
         self.notify("Project tree refreshed.")
 
     async def _refresh_project_tree(self) -> None:
-        tree = self.query_one("#project-pane", DirectoryTree)
+        tree = self.screen_stack[0].query_one("#project-pane", DirectoryTree)
         await tree.reload()
+
+    async def _auto_refresh_project_tree(self) -> None:
+        if not self.screen_stack:
+            return
+        project_tree = self.screen_stack[0].query("#project-pane")
+        if project_tree:
+            tree = project_tree.first()
+            if isinstance(tree, DirectoryTree):
+                await tree.reload()
 
     def action_focus_terminal(self) -> None:
         """Focus the integrated terminal."""

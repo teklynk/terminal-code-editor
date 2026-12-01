@@ -25,7 +25,7 @@ class ProjectTreeRefreshTests(unittest.IsolatedAsyncioTestCase):
             with (
                 patch(
                     "code_editor.app._load_config",
-                    return_value=("tokyo-night", False, None),
+                    return_value=("tokyo-night", False, "default", None),
                 ),
                 patch("code_editor.app.PROJECT_TREE_REFRESH_INTERVAL", 0.05),
             ):
@@ -48,7 +48,7 @@ class ProjectTreeRefreshTests(unittest.IsolatedAsyncioTestCase):
             project_path = Path(temporary_directory)
             with patch(
                 "code_editor.app._load_config",
-                return_value=("tokyo-night", False, None),
+                return_value=("tokyo-night", False, "default", None),
             ):
                 app = ProjectTreeTestApp(project_path=project_path)
 

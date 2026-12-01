@@ -28,6 +28,8 @@ does not require a graphical desktop.
   scrollback. The shell starts in the project directory.
 - Change the application theme from the command palette or set the startup
   theme in the user configuration file.
+- Choose from four pane layouts using **Layout** in the command palette,
+  including left- or right-side project panes and full-height variants.
 - Configure editor word wrapping in the user configuration file; it is off by
   default.
 
@@ -122,14 +124,17 @@ If `XDG_CONFIG_HOME` is set, the file is instead located at
 ```json
 {
   "default_theme": "tokyo-night",
-  "word_wrap": false
+  "word_wrap": false,
+  "layout": "default"
 }
 ```
 
 The theme name must match an application theme available in the command
-palette. Set `"word_wrap": true` to enable editor word wrapping. A palette
-selection applies to the current session; edit the config file to change the
-startup defaults.
+palette. Set `"word_wrap": true` to enable editor word wrapping. The `layout`
+value can be `default`, `full-height-project-left`,
+`default-project-right`, or `full-height-project-right`; choosing a layout
+from the command palette saves it to this file automatically. Choosing a theme
+also updates `"default_theme"` automatically.
 
 ## Keyboard shortcuts
 
