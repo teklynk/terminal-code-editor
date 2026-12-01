@@ -41,6 +41,7 @@ LANGUAGE_BY_EXTENSION = {
 }
 
 PYGMENTS_LEXER_BY_EXTENSION: dict[str, Lexer] = {
+    ".php": get_lexer_by_name("php"),
     ".pug": get_lexer_by_name("pug"),
     ".scss": get_lexer_by_name("scss"),
 }

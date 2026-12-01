@@ -84,6 +84,7 @@ The editor includes line numbers and syntax highlighting for:
 | JavaScript | `.js`, `.jsx`, `.mjs`, `.ts`, `.tsx` |
 | JSON | `.json` |
 | Markdown | `.md`, `.markdown` |
+| PHP | `.php` |
 | Pug | `.pug` |
 | Python | `.py`, `.pyi` |
 | Rust | `.rs` |
@@ -93,7 +94,7 @@ The editor includes line numbers and syntax highlighting for:
 | XML | `.xml` |
 | YAML | `.yaml`, `.yml` |
 
-Most languages use Textual's Tree-sitter highlighting. Pug and SCSS use
+Most languages use Textual's Tree-sitter highlighting. PHP, Pug, and SCSS use
 Pygments lexers.
 
 ## Themes

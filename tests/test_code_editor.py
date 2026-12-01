@@ -5,6 +5,23 @@ from code_editor.widgets.code_editor import CodeEditor
 
 
 class CodeEditorTests(unittest.TestCase):
+    def test_php_uses_pygments_highlighting(self) -> None:
+        editor = CodeEditor()
+        editor.load_file(
+            Path("sample.php"),
+            '<?php\nfunction greet($name) {\n    echo "Hello";\n}\n',
+        )
+
+        styles = {
+            style
+            for highlights in editor._highlights.values()
+            for _, _, style in highlights
+        }
+        self.assertIsNotNone(editor._pygments_lexer)
+        self.assertIsNone(editor.language)
+        self.assertIn("function", styles)
+        self.assertIn("keyword", styles)
+
     def test_shift_tab_unindents_selected_lines(self) -> None:
         editor = CodeEditor(text="    first\n    second\n")
         editor.selection = ((0, 0), (1, 3))
