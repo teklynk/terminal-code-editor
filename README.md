@@ -5,6 +5,8 @@ file tree, a syntax-highlighted editor, and an interactive shell in one
 resizable terminal interface. It runs locally or inside an SSH terminal and
 does not require a graphical desktop.
 
+![Terminal Code Editor showing the project tree, code editor, and terminal](<Screenshot from 2026-11-30 19-53-30.png>)
+
 ## Features
 
 - Browse a project directory and open files from the tree.
