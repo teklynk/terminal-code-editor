@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -15,9 +16,18 @@ from textual.containers import Horizontal, Vertical
 from textual import events, work
 from textual.screen import ModalScreen, Screen
 from textual.widget import Widget
-from textual.widgets import Button, DirectoryTree, Input, Label, OptionList, TextArea
+from textual.widgets import (
+    Button,
+    DirectoryTree,
+    Input,
+    Label,
+    OptionList,
+    TabbedContent,
+    TabPane,
+    TextArea,
+    Tab
+)
 from textual.widgets.option_list import Option
-
 from .widgets.code_editor import CodeEditor
 from .widgets.terminal import PTYTerminal
 
@@ -39,6 +49,14 @@ LAYOUT_CHOICES: tuple[tuple[LayoutMode, str], ...] = (
     ("default-project-right", "Default - project pane on the right"),
     ("full-height-project-right", "Full-height project pane on the right"),
 )
+
+
+@dataclass
+class OpenFileTab:
+    path: Path
+    tab_id: str
+    editor: CodeEditor
+    saved_contents: str
 
 
 def _user_config_path() -> Path:
@@ -226,7 +244,7 @@ class ResizeHandle(Widget):
 
 
 class UnsavedChangesScreen(ModalScreen[str]):
-    """Offer save, discard, or cancel before replacing a dirty editor buffer."""
+    """Offer save, discard, or cancel before closing a dirty editor buffer."""
 
     BINDINGS = [Binding("escape", "cancel", "Cancel", show=False)]
 
@@ -269,7 +287,7 @@ class UnsavedChangesScreen(ModalScreen[str]):
     def compose(self) -> ComposeResult:
         with Vertical(id="unsaved-dialog"):
             yield Label(
-                f"Save changes to {self.filename} before opening another file?",
+                f"Save changes to {self.filename} before closing it?",
                 id="unsaved-message",
             )
             with Horizontal(id="unsaved-buttons"):
@@ -617,6 +635,7 @@ class TerminalCodeEditorApp(App[None]):
         Binding("ctrl+t", "focus_terminal", "Focus Terminal"),
         Binding("ctrl+e", "focus_editor", "Focus Editor"),
         Binding("ctrl+s", "save_file", "Save File"),
+        Binding("ctrl+w", "close_tab", "Close Tab", priority=True),
         Binding("f2", "go_to_line", "Go to Line"),
         Binding("f3", "find_text", "Find"),
         Binding("f5", "refresh_project_tree", "Refresh Project Tree"),
@@ -629,7 +648,8 @@ class TerminalCodeEditorApp(App[None]):
             project_path.expanduser().resolve() if project_path is not None else None
         )
         self.current_file: Path | None = None
-        self._saved_contents: str | None = None
+        self.open_tabs: dict[Path, OpenFileTab] = {}
+        self._next_tab_id = 0
         self._find_query = ""
         self.project_width = MIN_PROJECT_WIDTH
         self.terminal_height = 15.0
@@ -662,13 +682,7 @@ class TerminalCodeEditorApp(App[None]):
                 id="project-resize-handle",
             )
             yield Vertical(
-                Label("No file open", id="file-status"),
-                CodeEditor(
-                    classes="code",
-                    id="editor-pane",
-                    show_line_numbers=True,
-                    soft_wrap=self.word_wrap,
-                ),
+                TabbedContent(id="editor-tabs"),
                 id="editor-container",
             )
             yield ResizeHandle(
@@ -745,8 +759,8 @@ class TerminalCodeEditorApp(App[None]):
             self.notify(error, severity="error")
 
     def _sync_editor_theme(self, theme: str) -> None:
-        editor = self.query_one("#editor-pane", CodeEditor)
-        editor.theme = theme if theme in editor.available_themes else "css"
+        for editor in self.query(CodeEditor):
+            editor.theme = theme if theme in editor.available_themes else "css"
 
     def _resize_project_pane(self, screen_x: float) -> None:
         layout = self.query_one("#main-layout")
@@ -847,66 +861,118 @@ class TerminalCodeEditorApp(App[None]):
     async def _open_selected_file(
         self, event: DirectoryTree.FileSelected
     ) -> None:
-        """Load a selected file into the editor."""
-        if event.path == self.current_file:
-            self.query_one("#editor-pane", CodeEditor).focus()
-            return
-
-        if self._has_unsaved_changes():
-            current_file = self.current_file
-            assert current_file is not None
-            choice = await self.push_screen_wait(
-                UnsavedChangesScreen(current_file.name)
+        """Open a selected file in a tab, or activate its existing tab."""
+        path = event.path.resolve()
+        open_tab = self.open_tabs.get(path)
+        if open_tab is not None:
+            self.query_one("#editor-tabs", TabbedContent).active = open_tab.tab_id
+            self.current_file = path
+            self._update_file_status(
+                open_tab.editor.text != open_tab.saved_contents
             )
-            if choice == "cancel" or (
-                choice == "save" and not self._save_current_file()
-            ):
-                self._restore_current_file_selection()
-                self.query_one("#editor-pane", CodeEditor).focus()
-                return
+            open_tab.editor.focus()
+            return
 
         try:
-            content = event.path.read_text(encoding="utf-8")
+            content = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as error:
-            self.log.error("Could not open %s: %s", event.path, error)
-            self.notify(f"Could not open {event.path}: {error}", severity="error")
+            self.log.error("Could not open %s: %s", path, error)
+            self.notify(f"Could not open {path}: {error}", severity="error")
             return
 
-        editor = self.query_one("#editor-pane", CodeEditor)
-        self.current_file = event.path
-        self._saved_contents = content
-        editor.load_file(event.path, content)
+        tab_id = f"file-tab-{self._next_tab_id}"
+        editor = CodeEditor(
+            classes="code",
+            id=f"editor-{self._next_tab_id}",
+            show_line_numbers=True,
+            soft_wrap=self.word_wrap,
+        )
+        editor.load_file(path, content)
+        await self.query_one("#editor-tabs", TabbedContent).add_pane(
+            TabPane(path.name, editor, id=tab_id)
+        )
+
+        self._next_tab_id += 1
+        open_tab = OpenFileTab(path, tab_id, editor, content)
+        self.open_tabs[path] = open_tab
+        self.current_file = path
+        self.query_one("#editor-tabs", TabbedContent).active = tab_id
         self._update_file_status()
+        self._sync_editor_theme(self.theme)
         editor.focus()
 
-    def _has_unsaved_changes(self) -> bool:
-        if self.current_file is None or self._saved_contents is None:
-            return False
-        editor = self.query_one("#editor-pane", CodeEditor)
-        return editor.text != self._saved_contents
-
-    def _restore_current_file_selection(self) -> None:
-        if self.current_file is None:
+    def on_tabbed_content_tab_activated(
+        self, event: TabbedContent.TabActivated
+    ) -> None:
+        if event.tabbed_content.id != "editor-tabs":
             return
 
-        tree = self.query_one("#project-pane", DirectoryTree)
-        pending = [tree.root]
-        while pending:
-            node = pending.pop()
-            if node.data is not None and node.data.path == self.current_file:
-                tree.select_node(node)
-                return
-            pending.extend(node.children)
+        open_tab = next(
+            (
+                tab
+                for tab in self.open_tabs.values()
+                if tab.tab_id == event.pane.id
+            ),
+            None,
+        )
+        if open_tab is None:
+            return
+
+        self.current_file = open_tab.path
+        self._update_file_status(
+            open_tab.editor.text != open_tab.saved_contents
+        )
+
+    def _active_tab(self) -> OpenFileTab | None:
+        if self.current_file is None:
+            return None
+        return self.open_tabs.get(self.current_file)
+
+    def _active_editor(self) -> CodeEditor | None:
+        open_tab = self._active_tab()
+        return open_tab.editor if open_tab is not None else None
+
+    def _has_unsaved_changes(self) -> bool:
+        open_tab = self._active_tab()
+        return (
+            open_tab is not None
+            and open_tab.editor.text != open_tab.saved_contents
+        )
 
     def on_text_area_changed(self, event: TextArea.Changed) -> None:
-        if event.text_area.id != "editor-pane" or self.current_file is None:
+        open_tab = next(
+            (
+                tab
+                for tab in self.open_tabs.values()
+                if tab.editor is event.text_area
+            ),
+            None,
+        )
+        if open_tab is None:
             return
-        self._update_file_status(event.text_area.text != self._saved_contents)
+        is_dirty = event.text_area.text != open_tab.saved_contents
+        self._set_tab_dirty(open_tab, is_dirty)
+        if open_tab.path == self.current_file:
+            self._update_file_status(is_dirty)
+
+    def _set_tab_dirty(
+        self, open_tab: OpenFileTab, is_dirty: bool | None = None
+    ) -> None:
+        """Show or hide the '*' marker in the tab title."""
+        if is_dirty is None:
+            is_dirty = open_tab.editor.text != open_tab.saved_contents
+        marker = " *" if is_dirty else ""
+        tabbed_content = self.query_one("#editor-tabs", TabbedContent)
+        for tab in tabbed_content.query(Tab):
+            if tab.id and tab.id.endswith(open_tab.tab_id):
+                tab.label = f"{open_tab.path.name}{marker}"
+                tab.title = f"{open_tab.path.name}{marker}"
+                break
 
     def _update_file_status(self, is_dirty: bool = False) -> None:
-        filename = self.current_file.name if self.current_file else "No file open"
-        marker = " *" if is_dirty else ""
-        self.query_one("#file-status", Label).update(f"{filename}{marker}")
+        open_tab = self._active_tab()
+        if open_tab is not None:
+            self._set_tab_dirty(open_tab, is_dirty)
 
     def action_toggle_sidebar(self) -> None:
         """Toggle the project tree visibility."""
@@ -918,7 +984,9 @@ class TerminalCodeEditorApp(App[None]):
 
     def action_cycle_panes(self) -> None:
         """Cycle focus through the project tree, editor, and terminal."""
-        self.screen.focus_next("#project-pane, #editor-pane, #terminal-section")
+        self.screen.focus_next(
+            "#project-pane, #editor-tabs CodeEditor, #terminal-section"
+        )
 
     async def action_refresh_project_tree(self) -> None:
         """Reload the project tree from the filesystem."""
@@ -946,7 +1014,9 @@ class TerminalCodeEditorApp(App[None]):
 
     def action_focus_editor(self) -> None:
         """Focus the text editor."""
-        self.query_one("#editor-pane", CodeEditor).focus()
+        editor = self._active_editor()
+        if editor is not None:
+            editor.focus()
 
     def action_go_to_line(self) -> None:
         """Prompt for a line number and move the editor cursor there."""
@@ -962,7 +1032,9 @@ class TerminalCodeEditorApp(App[None]):
             self.notify("Enter a valid line number.", severity="warning")
             return
 
-        editor = self.query_one("#editor-pane", CodeEditor)
+        editor = self._active_editor()
+        if editor is None:
+            return
         line_count = len(editor.text.split("\n"))
         if not 1 <= line_number <= line_count:
             self.notify(
@@ -989,7 +1061,9 @@ class TerminalCodeEditorApp(App[None]):
         self._select_match(query, backwards)
 
     def _select_match(self, query: str, backwards: bool = False) -> bool:
-        editor = self.query_one("#editor-pane", CodeEditor)
+        editor = self._active_editor()
+        if editor is None:
+            return False
         text = editor.text
         cursor_row, cursor_column = editor.cursor_location
         cursor_offset = sum(
@@ -1029,7 +1103,9 @@ class TerminalCodeEditorApp(App[None]):
             return
 
         self._find_query = query
-        editor = self.query_one("#editor-pane", CodeEditor)
+        editor = self._active_editor()
+        if editor is None:
+            return
         if replace_all:
             count = editor.text.count(query)
             if not count:
@@ -1063,22 +1139,69 @@ class TerminalCodeEditorApp(App[None]):
         self._save_current_file()
 
     def _save_current_file(self) -> bool:
-        if self.current_file is None:
+        open_tab = self._active_tab()
+        if open_tab is None:
             self.notify("Select a file before saving.", severity="warning")
             return False
 
-        editor = self.query_one("#editor-pane", CodeEditor)
-        contents = editor.text
+        contents = open_tab.editor.text
         try:
-            self.current_file.write_text(contents, encoding="utf-8")
+            open_tab.path.write_text(contents, encoding="utf-8")
         except (OSError, UnicodeError) as error:
-            self.log.error("Could not save %s: %s", self.current_file, error)
-            self.notify(f"Could not save {self.current_file}: {error}", severity="error")
+            self.log.error("Could not save %s: %s", open_tab.path, error)
+            self.notify(f"Could not save {open_tab.path}: {error}", severity="error")
             return False
 
-        self._saved_contents = contents
+        open_tab.saved_contents = contents
         self._update_file_status()
         return True
+
+    @work(exclusive=True, group="close-tab")
+    async def action_close_tab(self) -> None:
+        """Close the active tab, prompting before discarding unsaved changes."""
+        open_tab = self._active_tab()
+        if open_tab is None:
+            return
+
+        if self._has_unsaved_changes():
+            choice = await self.push_screen_wait(
+                UnsavedChangesScreen(open_tab.path.name)
+            )
+            if choice not in {"save", "discard"}:
+                return
+            if choice == "save" and not self._save_current_file():
+                return
+
+        tabs = self.query_one("#editor-tabs", TabbedContent)
+        remaining_tabs = [
+            tab for tab in self.open_tabs.values() if tab is not open_tab
+        ]
+        next_tab = None
+        if remaining_tabs:
+            active_index = next(
+                (
+                    index
+                    for index, tab in enumerate(self.open_tabs.values())
+                    if tab is open_tab
+                ),
+                0,
+            )
+            next_tab = remaining_tabs[min(active_index, len(remaining_tabs) - 1)]
+
+        await tabs.remove_pane(open_tab.tab_id)
+        del self.open_tabs[open_tab.path]
+
+        if next_tab is None:
+            self.current_file = None
+            self._update_file_status()
+            return
+
+        tabs.active = next_tab.tab_id
+        self.current_file = next_tab.path
+        self._update_file_status(
+            next_tab.editor.text != next_tab.saved_contents
+        )
+        next_tab.editor.focus()
 
 
 def main() -> None:

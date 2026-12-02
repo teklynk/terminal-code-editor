@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from textual.widgets import DirectoryTree, Input, Label
+from textual.widgets import DirectoryTree, Input, Label, TabbedContent, TabPane
 
 from code_editor.app import (
     GoToLineScreen,
@@ -15,6 +15,7 @@ from code_editor.app import (
     ReplaceScreen,
     TerminalCodeEditorApp,
 )
+from code_editor.widgets.code_editor import CodeEditor
 
 
 class AppLayoutTests(unittest.TestCase):
@@ -67,6 +68,19 @@ class AppLayoutTests(unittest.TestCase):
 class AppFocusTests(unittest.IsolatedAsyncioTestCase):
     def disable_periodic_tree_refresh(self) -> None:
         self.enterContext(patch("code_editor.app.PROJECT_TREE_REFRESH_INTERVAL", 3600))
+
+    async def open_editor(
+        self, app: TerminalCodeEditorApp, pilot, content: str
+    ) -> CodeEditor:
+        assert app.project_path is not None
+        path = app.project_path / "test.txt"
+        path.write_text(content, encoding="utf-8")
+        tree = app.query_one("#project-pane", DirectoryTree)
+        app.on_directory_tree_file_selected(
+            DirectoryTree.FileSelected(tree.root, path)
+        )
+        await pilot.pause()
+        return app.open_tabs[path].editor
 
     async def test_all_layouts_place_panes_in_the_expected_regions(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -129,13 +143,13 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
                 async with app.run_test() as pilot:
                     placeholder = app.query_one("#project-pane", Label)
                     terminal = app.query_one("#terminal-section")
-                    editor = app.query_one("#editor-pane")
+                    tabs = app.query_one("#editor-tabs", TabbedContent)
 
                     self.assertIn(
                         "Choose a project directory",
                         placeholder.render().plain,
                     )
-                    self.assertEqual(editor.text, "")
+                    self.assertEqual(list(tabs.query(TabPane)), [])
                     self.assertEqual(terminal.render().plain, "")
                     self.assertIsInstance(app.screen, ProjectPathScreen)
                     start_terminal.assert_called_once_with(terminal)
@@ -211,7 +225,8 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
 
             self.disable_periodic_tree_refresh()
             async with app.run_test() as pilot:
-                for expected_id in ("editor-pane", "terminal-section", "project-pane"):
+                editor = await self.open_editor(app, pilot, "")
+                for expected_id in ("terminal-section", "project-pane", editor.id):
                     await pilot.press("f8")
                     await pilot.pause()
                     self.assertEqual(app.screen.focused.id, expected_id)
@@ -226,8 +241,7 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
 
             self.disable_periodic_tree_refresh()
             async with app.run_test() as pilot:
-                editor = app.query_one("#editor-pane")
-                editor.text = "first\nsecond"
+                editor = await self.open_editor(app, pilot, "first\nsecond")
                 editor.cursor_location = (1, 3)
                 editor.focus()
 
@@ -247,8 +261,7 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
 
             self.disable_periodic_tree_refresh()
             async with app.run_test() as pilot:
-                editor = app.query_one("#editor-pane")
-                editor.text = "first\nsecond\nthird"
+                editor = await self.open_editor(app, pilot, "first\nsecond\nthird")
                 editor.focus()
 
                 await pilot.press("f2")
@@ -271,6 +284,7 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
 
             self.disable_periodic_tree_refresh()
             async with app.run_test(size=(120, 40)) as pilot:
+                editor_widget = await self.open_editor(app, pilot, "")
                 root = app.query_one("#main-layout")
                 project = app.query_one("#project-pane")
                 project_handle = app.query_one("#project-resize-handle")
@@ -284,7 +298,7 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
                     "full-height-project-right",
                 ):
                     app._set_layout_mode(mode)
-                    app.query_one("#editor-pane").focus()
+                    editor_widget.focus()
                     await pilot.press("ctrl+b")
                     await pilot.pause()
 
@@ -312,8 +326,7 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
 
             self.disable_periodic_tree_refresh()
             async with app.run_test() as pilot:
-                editor = app.query_one("#editor-pane")
-                editor.text = "one two one"
+                editor = await self.open_editor(app, pilot, "one two one")
                 editor.cursor_location = (0, 5)
                 editor.focus()
 
@@ -339,8 +352,7 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
 
             self.disable_periodic_tree_refresh()
             async with app.run_test() as pilot:
-                editor = app.query_one("#editor-pane")
-                editor.text = "one two one"
+                editor = await self.open_editor(app, pilot, "one two one")
                 editor.cursor_location = (0, 0)
                 editor.focus()
 
@@ -378,8 +390,7 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
 
             self.disable_periodic_tree_refresh()
             async with app.run_test() as pilot:
-                editor = app.query_one("#editor-pane")
-                editor.text = "leave this unchanged"
+                editor = await self.open_editor(app, pilot, "leave this unchanged")
                 editor.focus()
 
                 await pilot.press("f4")
@@ -398,7 +409,7 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
 
             self.disable_periodic_tree_refresh()
             async with app.run_test() as pilot:
-                editor = app.query_one("#editor-pane")
+                editor = await self.open_editor(app, pilot, "")
                 editor.focus()
                 await pilot.pause()
 

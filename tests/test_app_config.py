@@ -4,6 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from textual.widgets import DirectoryTree
+
 from code_editor.app import (
     DEFAULT_LAYOUT,
     DEFAULT_THEME,
@@ -15,6 +17,17 @@ from code_editor.widgets.code_editor import CodeEditor
 
 
 class AppConfigTests(unittest.IsolatedAsyncioTestCase):
+    async def open_editor(
+        self, app: TerminalCodeEditorApp, pilot, path: Path
+    ) -> CodeEditor:
+        path.write_text("", encoding="utf-8")
+        tree = app.query_one("#project-pane", DirectoryTree)
+        app.on_directory_tree_file_selected(
+            DirectoryTree.FileSelected(tree.root, path)
+        )
+        await pilot.pause()
+        return app.open_tabs[path].editor
+
     def test_missing_config_creates_defaults_with_word_wrap_disabled(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             config_path = Path(temporary_directory) / "config.json"
@@ -43,8 +56,10 @@ class AppConfigTests(unittest.IsolatedAsyncioTestCase):
             self.enterContext(
                 patch("code_editor.app.PROJECT_TREE_REFRESH_INTERVAL", 3600)
             )
-            async with app.run_test():
-                editor = app.query_one("#editor-pane", CodeEditor)
+            async with app.run_test() as pilot:
+                editor = await self.open_editor(
+                    app, pilot, Path(temporary_directory) / "test.txt"
+                )
 
                 self.assertFalse(editor.soft_wrap)
 
@@ -58,8 +73,10 @@ class AppConfigTests(unittest.IsolatedAsyncioTestCase):
             self.enterContext(
                 patch("code_editor.app.PROJECT_TREE_REFRESH_INTERVAL", 3600)
             )
-            async with app.run_test():
-                editor = app.query_one("#editor-pane", CodeEditor)
+            async with app.run_test() as pilot:
+                editor = await self.open_editor(
+                    app, pilot, Path(temporary_directory) / "test.txt"
+                )
 
                 self.assertTrue(editor.soft_wrap)
 

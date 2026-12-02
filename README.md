@@ -16,14 +16,14 @@ does not require a graphical desktop.
 
 ## Features
 
-- Browse a project directory and open files from the tree.
+- Browse a project directory and open files from the tree in tabs.
 - Edit files with line numbers, syntax highlighting, and an unsaved-change
   indicator.
 - Jump to a line with `F2`.
 - Find text with `F3`, including previous/next matches, and replace one or
   all occurrences with `F4`.
-- Save with `Ctrl+S`. When opening another file with unsaved changes, choose
-  **Save**, **Discard**, or **Cancel**; `Escape` cancels.
+- Save with `Ctrl+S`. Close the active tab with `Ctrl+W`; if it has unsaved
+  changes, choose **Save**, **Discard**, or **Cancel**. `Escape` cancels.
 - Resize the project, editor, and terminal panes by dragging their dividers.
 - Automatically refresh the project tree every five seconds, or refresh it
   immediately with `F5` after files are created or removed outside the editor.
@@ -153,6 +153,7 @@ also updates `"default_theme"` automatically.
 | `Ctrl+Q` | Quit |
 | `Ctrl+S` | Save the current file |
 | `Ctrl+T` | Focus the terminal |
+| `Ctrl+W` | Close the active tab |
 | `F6` | Select the current editor line |
 | `F8` | Cycle focus forward through the panes |
 | `Tab` / `Shift+Tab` | Indent / unindent in the editor |
