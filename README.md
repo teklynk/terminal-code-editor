@@ -5,14 +5,7 @@ file tree, a syntax-highlighted editor, and an interactive shell in one
 resizable terminal interface. It runs locally or inside an SSH terminal and
 does not require a graphical desktop.
 
-**Rose-Pine-Moon Theme with Layout option 2**
-![Terminal Code Editor showing the project tree, code editor, and terminal](<Screenshot from 2026-12-01 13-01-40.png>)
-
-**Tokyo-Night Theme with Default Layout option**
-![Terminal Code Editor showing the project tree, code editor, and terminal](<Screenshot from 2026-11-30 23-20-10.png>)
-
-**ANSI-Dark Theme with Layout option 4** (minimal, supports native terminal transparancy)
-![Terminal Code Editor showing the project tree, code editor, and terminal](<Screenshot from 2026-12-01 13-14-06.png>)
+![Terminal Code Editor showing the project tree, code editor, and terminal](<Screenshot from 2026-12-02 14-35-06.png>)
 
 ## Features
 
