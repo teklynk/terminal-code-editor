@@ -545,6 +545,67 @@ class GoToLineScreen(ModalScreen[str | None]):
         self.dismiss(None)
 
 
+class ProjectPathScreen(ModalScreen[Path | None]):
+    """Prompt for the project directory used to initialize the workspace."""
+
+    CSS = """
+    ProjectPathScreen {
+        align: center middle;
+        background: $background 60%;
+    }
+
+    #project-path-dialog {
+        width: 70;
+        max-width: 90%;
+        height: auto;
+        border: round $primary;
+        background: $surface;
+        padding: 1 2;
+    }
+
+    #project-path-input {
+        width: 100%;
+    }
+
+    #project-path-error {
+        width: 100%;
+        height: auto;
+        color: $error;
+    }
+    """
+
+    def __init__(self, default_path: Path) -> None:
+        super().__init__()
+        self.default_path = default_path
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="project-path-dialog"):
+            yield Label("Enter a project directory (blank uses the current directory)")
+            yield Input(
+                placeholder=str(self.default_path),
+                id="project-path-input",
+            )
+            yield Label("", id="project-path-error")
+
+    def on_mount(self) -> None:
+        self.query_one("#project-path-input", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        entered_path = event.value.strip()
+        project_path = (
+            Path(entered_path).expanduser() if entered_path else self.default_path
+        )
+        project_path = project_path.resolve()
+        if not project_path.is_dir():
+            self.query_one("#project-path-error", Label).update(
+                f"Project path is not a directory: {project_path}"
+            )
+            self.query_one("#project-path-input", Input).focus()
+            return
+
+        self.dismiss(project_path)
+
+
 class TerminalCodeEditorApp(App[None]):
     """Main application class for the terminal code editor."""
 
@@ -564,7 +625,9 @@ class TerminalCodeEditorApp(App[None]):
 
     def __init__(self, project_path: Path | None = None) -> None:
         super().__init__()
-        self.project_path = (project_path or Path.cwd()).expanduser().resolve()
+        self.project_path = (
+            project_path.expanduser().resolve() if project_path is not None else None
+        )
         self.current_file: Path | None = None
         self._saved_contents: str | None = None
         self._find_query = ""
@@ -583,7 +646,16 @@ class TerminalCodeEditorApp(App[None]):
     def compose(self) -> ComposeResult:
         """Compose the project tree, editor, and interactive terminal."""
         with Vertical(id="main-layout"):
-            yield ProjectDirectoryTree(str(self.project_path), id="project-pane")
+            if self.project_path is None:
+                yield Label(
+                    "Choose a project directory to get started",
+                    id="project-pane",
+                )
+            else:
+                yield ProjectDirectoryTree(
+                    str(self.project_path),
+                    id="project-pane",
+                )
             yield ResizeHandle(
                 "vertical",
                 self._resize_project_pane,
@@ -604,7 +676,11 @@ class TerminalCodeEditorApp(App[None]):
                 self._resize_terminal_pane,
                 id="terminal-resize-handle",
             )
-            yield PTYTerminal(self, cwd=self.project_path, id="terminal-section")
+            yield PTYTerminal(
+                self,
+                cwd=self.project_path,
+                id="terminal-section",
+            )
 
     def on_mount(self) -> None:
         if self._config_error:
@@ -633,6 +709,24 @@ class TerminalCodeEditorApp(App[None]):
             PROJECT_TREE_REFRESH_INTERVAL,
             self._auto_refresh_project_tree,
         )
+        if self.project_path is None:
+            self.push_screen(
+                ProjectPathScreen(Path.cwd().resolve()),
+                self._set_project_path,
+            )
+
+    async def _set_project_path(self, project_path: Path | None) -> None:
+        if project_path is None:
+            return
+
+        self.project_path = project_path
+        placeholder = self.query_one("#project-pane", Label)
+        await placeholder.remove()
+        await self.mount(
+            ProjectDirectoryTree(str(project_path), id="project-pane"),
+            before=self.query_one("#project-resize-handle"),
+        )
+        self.query_one("#terminal-section", PTYTerminal).start(project_path)
 
     def watch_theme(self, theme: str) -> None:
         if self.is_mounted:
@@ -832,6 +926,8 @@ class TerminalCodeEditorApp(App[None]):
         self.notify("Project tree refreshed.")
 
     async def _refresh_project_tree(self) -> None:
+        if self.project_path is None:
+            return
         tree = self.screen_stack[0].query_one("#project-pane", DirectoryTree)
         await tree.reload()
 
@@ -992,17 +1088,10 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.path is None:
-        default_path = Path.cwd()
-        try:
-            entered_path = input(f"Project directory [{default_path}]: ").strip()
-        except EOFError:
-            parser.error(
-                "no project path provided and no interactive terminal is available"
-            )
-        project_path = Path(entered_path).expanduser() if entered_path else default_path
-    else:
-        project_path = Path(args.path).expanduser()
+        TerminalCodeEditorApp().run()
+        return
 
+    project_path = Path(args.path).expanduser()
     if not project_path.is_dir():
         parser.error(f"project path is not a directory: {project_path}")
 

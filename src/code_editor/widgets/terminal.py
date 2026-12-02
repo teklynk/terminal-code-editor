@@ -61,7 +61,7 @@ class PTYTerminal(Static):
     ) -> None:
         super().__init__(**kwargs)
         self._app = app
-        self._cwd = cwd or Path.cwd()
+        self._cwd = cwd
         self._master_fd: int | None = None
         self._process: subprocess.Popen[bytes] | None = None
         self._screen: pyte.HistoryScreen | None = None
@@ -70,6 +70,15 @@ class PTYTerminal(Static):
 
     def on_mount(self) -> None:
         """Start the user's shell and its PTY output reader."""
+        self.start()
+
+    def start(self, cwd: Path | None = None) -> None:
+        """Start the shell once a project directory is available."""
+        if cwd is not None:
+            self._cwd = cwd
+        if self._cwd is None or self._master_fd is not None:
+            return
+
         columns, rows = self._terminal_dimensions()
         self._screen = pyte.HistoryScreen(columns, rows, history=1000, ratio=0.2)
         self._stream = pyte.Stream(self._screen)

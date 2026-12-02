@@ -5,9 +5,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from textual.widgets import DirectoryTree, Input, Label
+
 from code_editor.app import (
     GoToLineScreen,
     LayoutChooserScreen,
+    ProjectPathScreen,
     ProjectDirectoryTree,
     ReplaceScreen,
     TerminalCodeEditorApp,
@@ -106,6 +109,65 @@ class AppFocusTests(unittest.IsolatedAsyncioTestCase):
                         self.assertLessEqual(editor.region.bottom, terminal.region.y)
                         self.assertEqual(terminal.region.x, root.region.x)
                         self.assertEqual(terminal.region.width, root.region.width)
+
+    async def test_missing_project_path_shows_empty_ui_then_loads_selected_project(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = Path(directory)
+            with patch(
+                "code_editor.app._load_config",
+                return_value=("dracula", False, "default", None),
+            ):
+                app = TerminalCodeEditorApp()
+
+            self.disable_periodic_tree_refresh()
+            with patch(
+                "code_editor.app.PTYTerminal.start",
+                autospec=True,
+            ) as start_terminal:
+                async with app.run_test() as pilot:
+                    placeholder = app.query_one("#project-pane", Label)
+                    terminal = app.query_one("#terminal-section")
+                    editor = app.query_one("#editor-pane")
+
+                    self.assertIn(
+                        "Choose a project directory",
+                        placeholder.render().plain,
+                    )
+                    self.assertEqual(editor.text, "")
+                    self.assertEqual(terminal.render().plain, "")
+                    self.assertIsInstance(app.screen, ProjectPathScreen)
+                    start_terminal.assert_called_once_with(terminal)
+
+                    app.screen.query_one("#project-path-input", Input).value = str(
+                        project_path / "missing"
+                    )
+                    await pilot.press("enter")
+                    await pilot.pause()
+
+                    self.assertIsInstance(app.screen, ProjectPathScreen)
+                    self.assertIn(
+                        "is not a directory",
+                        app.screen.query_one(
+                            "#project-path-error",
+                            Label,
+                        ).render().plain,
+                    )
+                    self.assertIsNone(app.project_path)
+
+                    app.screen.query_one("#project-path-input", Input).value = str(
+                        project_path
+                    )
+                    await pilot.press("enter")
+                    await pilot.pause()
+
+                    self.assertEqual(app.project_path, project_path)
+                    self.assertIsInstance(
+                        app.query_one("#project-pane"),
+                        DirectoryTree,
+                    )
+                    start_terminal.assert_called_with(terminal, project_path)
 
     async def test_layout_command_opens_chooser_and_applies_selection(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

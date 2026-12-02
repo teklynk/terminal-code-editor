@@ -32,7 +32,7 @@ class AppThemeTests(unittest.IsolatedAsyncioTestCase):
                 encoding="utf-8",
             )
             with patch("code_editor.app._user_config_path", return_value=config_path):
-                app = ThemeTestApp()
+                app = ThemeTestApp(project_path=Path.cwd())
 
             self.enterContext(
                 patch("code_editor.app.PROJECT_TREE_REFRESH_INTERVAL", 3600)

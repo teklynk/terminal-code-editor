@@ -60,8 +60,9 @@ Pass the project directory to open:
 python3 -m code_editor.app /path/to/project
 ```
 
-If you omit the path, you are prompted to enter a project directory. Press
-Enter to use the current working directory:
+If you omit the path, the application opens with an empty workspace and prompts
+you to enter a project directory. Press Enter without entering a path to use the
+current working directory:
 
 ```bash
 python3 -m code_editor.app
